@@ -591,6 +591,9 @@
       <div class="nav-item" onclick="showPage('attachments')">
         <span class="nav-icon">📎</span> Attachment Uploads
       </div>
+      <div class="nav-item" onclick="showPage('signing')">
+        <span class="nav-icon">✍️</span> Signing Report
+      </div>
     </div>
   </nav>
   <div class="sidebar-footer">
@@ -875,6 +878,46 @@
   </div>
 </div>
 
+<!-- ══════════════════════════ SIGNING REPORT PAGE ══════════════════════════ -->
+<div class="page" id="page-signing">
+  <div style="padding:2rem;">
+    <div class="section-header">
+      <div class="section-title">Letter Signing Report</div>
+      <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
+        <select id="sg-client" onchange="sgFilterChanged('client')" style="padding:0.5rem 0.8rem;border:1.5px solid var(--gray-200);border-radius:7px;font-size:0.85rem;"><option value="">All clients</option></select>
+        <select id="sg-batch" onchange="sgRender()" style="padding:0.5rem 0.8rem;border:1.5px solid var(--gray-200);border-radius:7px;font-size:0.85rem;max-width:260px;"><option value="">All letter runs</option></select>
+        <select id="sg-status" onchange="sgRender()" style="padding:0.5rem 0.8rem;border:1.5px solid var(--gray-200);border-radius:7px;font-size:0.85rem;">
+          <option value="">All statuses</option>
+          <option value="outstanding">Outstanding (not signed yet)</option>
+          <option value="signed">Signed</option>
+          <option value="uploaded">Uploaded to PaySpace</option>
+          <option value="upload_failed">Signed — upload failed</option>
+          <option value="declined">Declined / cancelled</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="loadSigning()">↻ Refresh</button>
+        <button class="btn btn-outline btn-sm" onclick="sgExport()">⬇ Export Excel</button>
+      </div>
+    </div>
+    <p style="font-size:0.82rem;color:var(--gray-400);margin-bottom:1rem;">
+      Every letter sent for e-signature, whether the employee has signed it, and whether the signed copy reached their PaySpace profile. A signed letter uploads to PaySpace automatically; failures are retried every two hours and can be retried here.
+    </p>
+    <div class="stats-grid" id="sg-stats" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.9rem;"></div>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:1rem;">
+      <button class="btn btn-primary btn-sm" id="sg-remind-btn" onclick="sgRemindAll()">🔔 Remind everyone outstanding</button>
+      <button class="btn btn-outline btn-sm" id="sg-retry-btn" onclick="sgRetryAll()">⟳ Retry failed uploads</button>
+      <span id="sg-msg" style="font-size:0.82rem;color:var(--gray-600);align-self:center;"></span>
+    </div>
+    <div class="card">
+      <div class="card-body" style="overflow-x:auto;">
+        <table class="responsive-table">
+          <thead><tr><th>Employee</th><th>Letter</th><th>Sent</th><th>Status</th><th>Signed</th><th>PaySpace</th><th>Actions</th></tr></thead>
+          <tbody id="sg-body"><tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:3rem;">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ═══════════════════════════════ LETTERS PAGE ═══════════════════════════════ -->
 <div class="page" id="page-letters">
   <div style="padding:2rem;">
@@ -1044,12 +1087,27 @@
         <div id="ltr-auth-status" style="display:none;margin-top:0.8rem;font-size:0.82rem;padding:0.6rem 1rem;border-radius:6px;"></div>
       </div>
 
+      <div class="card" style="padding:1.2rem 1.5rem;margin-bottom:1.2rem;">
+        <div style="font-size:0.82rem;font-weight:700;color:var(--navy);margin-bottom:0.4rem;">🔒 Auto-upload after signing</div>
+        <p style="font-size:0.8rem;color:var(--gray-400);margin:0 0 0.8rem;">Letters sent for e-signature are uploaded to PaySpace automatically once the employee signs, even when you are not logged in. To allow that, save this client's PaySpace credentials: they are tested, then stored encrypted on the server and are never shown again. Leave Client Secret blank to keep the one already saved.</p>
+        <div style="display:flex;gap:0.8rem;align-items:center;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="ltrSaveCreds()" id="ltr-save-creds-btn">🔒 Test &amp; save for this client</button>
+          <span id="ltr-cred-status" style="font-size:0.82rem;color:var(--gray-600);"></span>
+        </div>
+      </div>
+
       <div class="card" style="padding:1.5rem;margin-bottom:1.2rem;">
         <div style="font-size:0.82rem;font-weight:700;color:var(--navy);margin-bottom:1rem;">Letter Settings</div>
         <div class="ltr-cred-grid">
           <div class="form-group">
             <label class="form-label">Employee Number Column</label>
             <select class="form-input" id="ltr-empno-col">
+              <option value="">— select after uploading Excel —</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Employee Email Column <span style="font-weight:400;color:var(--gray-400);">(for e-signing)</span></label>
+            <select class="form-input" id="ltr-email-col">
               <option value="">— select after uploading Excel —</option>
             </select>
           </div>
@@ -1073,6 +1131,10 @@
           <div class="form-group">
             <label class="form-label">Company ID</label>
             <input type="text" class="form-input" id="ltr-company-id" placeholder="PaySpace Company ID">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Notify when finished <span style="font-weight:400;color:var(--gray-400);">(e-signing, optional)</span></label>
+            <input type="text" class="form-input" id="ltr-notify" placeholder="e.g. hr@client.co.za, other@client.co.za">
           </div>
         </div>
       </div>
@@ -1156,6 +1218,14 @@
         <div class="section-title">Upload to PaySpace</div>
         <p style="font-size:0.83rem;color:var(--gray-400);margin-top:0.3rem;">Authenticates with PaySpace and uploads each PDF to the matching employee record.</p>
       </div>
+      <div class="card" style="padding:1.5rem;text-align:center;margin-bottom:1.2rem;border:2px solid var(--green);" id="ltr-sign-card">
+        <div style="font-size:2.4rem;margin-bottom:0.6rem;">✍️</div>
+        <div style="font-size:1rem;font-weight:700;color:var(--navy);margin-bottom:0.3rem;">Send for e-signature</div>
+        <div style="font-size:0.83rem;color:var(--gray-400);margin-bottom:1rem;max-width:560px;margin-left:auto;margin-right:auto;">Each employee gets an email with a private link to read and sign their letter on any device. Signed letters are uploaded to their PaySpace profile automatically, and you are emailed when the run is complete. Track progress in <strong>Signing Report</strong>.</div>
+        <button class="btn btn-primary" id="ltr-sign-btn" onclick="ltrSendForSignature()">✉️ Send letters for signature</button>
+        <div id="ltr-sign-status" style="display:none;margin-top:1rem;font-size:0.85rem;text-align:left;"></div>
+      </div>
+      <div style="text-align:center;font-size:0.8rem;color:var(--gray-400);margin:-0.4rem 0 1rem;">— or, for letters that do not need a signature —</div>
       <div class="card" style="padding:1.5rem;text-align:center;margin-bottom:1.2rem;" id="ltr-upload-ready">
         <div style="font-size:3rem;margin-bottom:0.8rem;">🚀</div>
         <div id="ltr-upload-summary" style="font-size:1rem;font-weight:600;color:var(--navy);margin-bottom:0.4rem;">—</div>
@@ -2408,12 +2478,17 @@ function showPage(name) {
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById(`page-${name}`).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(n => { if (n.textContent.toLowerCase().includes(name.toLowerCase().slice(0,4))) n.classList.add('active'); });
-  const titles = { dashboard:'Dashboard', clients:'Clients', invoices:'Invoices', quotes:'Quotes', schedule:'Monthly Schedule', queries:'Client Queries', assign:'Assign Clients', payslips:'Payslip Sends', letters:'Letter Uploader', attachments:'Attachment Uploads' };
+  const titles = { dashboard:'Dashboard', clients:'Clients', invoices:'Invoices', quotes:'Quotes', schedule:'Monthly Schedule', queries:'Client Queries', assign:'Assign Clients', payslips:'Payslip Sends', letters:'Letter Uploader', attachments:'Attachment Uploads', signing:'Signing Report' };
   if (name === 'queries') loadAdminQueries();
   if (name === 'assign') loadAssignPage();
   if (name === 'payslips') loadPayslipSends();
   if (name === 'letters') ltrInit();
   if (name === 'attachments') loadAttachmentUploads();
+  if (name === 'signing') {
+    // "Signing Report" contains "sign", which the loose label match above also finds in "Assign Clients".
+    document.querySelectorAll('.nav-item').forEach(n => { if (n.textContent.includes('Assign')) n.classList.remove('active'); });
+    loadSigning();
+  }
   document.getElementById('page-title').textContent = titles[name] || name;
   if (name === 'schedule') loadSchedule();
 }
@@ -2925,7 +3000,7 @@ function ltrGoStep(n) {
   for (let i = 1; i < n; i++) document.getElementById(`ltr-tab-${i}`).classList.add('done');
   ltrCurrentStep = n;
   if (n === 3) ltrShowGenSummary();
-  if (n === 4) ltrPopulateEmpNoSelect();
+  if (n === 4) { ltrPopulateEmpNoSelect(); ltrLoadCredStatus(); }
   if (n === 5) ltrShowUploadSummary();
 }
 
@@ -3194,6 +3269,12 @@ function ltrPopulateEmpNoSelect() {
   sel.innerHTML = ltrExcelCols.length
     ? ltrExcelCols.map(c => `<option value="${c}"${c.toLowerCase().includes('emp')||c.toLowerCase().includes('number')?'selected':''}>${c}</option>`).join('')
     : '<option value="">— upload Excel first —</option>';
+  const em = document.getElementById('ltr-email-col');
+  if (em) {
+    const guess = ltrExcelCols.find(c => c.toLowerCase().includes('mail'));
+    em.innerHTML = '<option value="">— none —</option>' +
+      ltrExcelCols.map(c => `<option value="${c}"${c === guess ? ' selected' : ''}>${c}</option>`).join('');
+  }
 }
 
 const LTR_PROXY = 'https://vqbchnbjzqfzfkdoqhhf.supabase.co/functions/v1/payspace-proxy';
@@ -3553,6 +3634,273 @@ function ltrExportReport() {
   a.href    = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
   a.download = `payspace_upload_report_${new Date().toISOString().slice(0,10)}.csv`;
   a.click();
+}
+
+// ═══════════ E-SIGNING (letters-admin edge function; PaySpace secrets live server-side only) ═══════════
+async function lettersCall(action, body = {}) {
+  const { data: { session } } = await sb.auth.getSession();
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/letters-admin`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
+    body: JSON.stringify({ action, ...body }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error || `Request failed (${res.status})`);
+  return json;
+}
+const sgEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sgChunks = (arr, n = 25) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+const blobToB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+
+async function ltrLoadCredStatus() {
+  const el = document.getElementById('ltr-cred-status');
+  const clientId = document.getElementById('ltr-client-select')?.value;
+  if (!clientId) { el.textContent = 'Choose a client in step 1 to save credentials for.'; return; }
+  el.textContent = 'Checking…';
+  try {
+    const s = await lettersCall('cred-status', { clientId });
+    if (!s.configured) { el.innerHTML = '⚠️ Not saved yet — required for e-signing.'; return; }
+    el.innerHTML = `✅ Saved ${s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-ZA') : ''} (secret stored encrypted)`;
+    // Fill the form so the secret can stay blank.
+    document.getElementById('ltr-token-url').value = s.tokenUrl;
+    document.getElementById('ltr-api-url').value = s.apiUrl;
+    document.getElementById('ltr-client-id').value = s.psClientId;
+    document.getElementById('ltr-company-id').value = s.companyId;
+    document.getElementById('ltr-scope').value = s.scope || '';
+    document.getElementById('ltr-client-secret').placeholder = '•••••••• saved — leave blank to keep';
+    (document.getElementById(s.environment === 'staging' ? 'ltr-env-stage' : 'ltr-env-prod') || {}).checked = true;
+  } catch (e) { el.textContent = 'Could not check: ' + e.message; }
+}
+
+async function ltrSaveCreds() {
+  const clientId = document.getElementById('ltr-client-select')?.value;
+  if (!clientId) return toast('Choose a client in step 1 first', 'error');
+  const btn = document.getElementById('ltr-save-creds-btn');
+  btn.disabled = true; btn.textContent = 'Testing…';
+  try {
+    await lettersCall('save-creds', {
+      clientId,
+      environment: document.getElementById('ltr-env-stage').checked ? 'staging' : 'production',
+      tokenUrl: document.getElementById('ltr-token-url').value,
+      apiUrl: document.getElementById('ltr-api-url').value,
+      companyId: document.getElementById('ltr-company-id').value,
+      scope: document.getElementById('ltr-scope').value,
+      psClientId: document.getElementById('ltr-client-id').value,
+      psClientSecret: document.getElementById('ltr-client-secret').value,
+    });
+    document.getElementById('ltr-client-secret').value = '';
+    toast('PaySpace credentials tested and saved ✓', 'success');
+    ltrLoadCredStatus();
+  } catch (e) { toast(e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = '🔒 Test & save for this client'; }
+}
+
+async function ltrSendForSignature() {
+  if (!ltrGeneratedPdfs.length) return alert('No letters generated yet — go back to step 3.');
+  const clientId = document.getElementById('ltr-client-select')?.value;
+  if (!clientId) { alert('Choose the client in step 1.'); return ltrGoStep(1); }
+  const title = document.getElementById('ltr-attach-desc').value.trim();
+  if (!title) { alert('Type an Attachment Description in step 4 — it is used as the letter title in the email (e.g. "2026 Salary Increase").'); return ltrGoStep(4); }
+  const emailCol = document.getElementById('ltr-email-col').value;
+  if (!emailCol) { alert('Choose the Employee Email Column in step 4.'); return ltrGoStep(4); }
+  const empCol = document.getElementById('ltr-empno-col').value || ltrExcelCols[0];
+
+  const rowFor = pdf => ltrExcelRows.find(r => String(r[empCol] || '') === pdf.empNo);
+  const items = ltrGeneratedPdfs.map(p => ({ ...p, email: String((rowFor(p) || {})[emailCol] || '').trim() }));
+  const noEmail = items.filter(i => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(i.email));
+  const msg = `Send ${items.length} letter${items.length !== 1 ? 's' : ''} for e-signature?\n\n` +
+    (noEmail.length ? `⚠ ${noEmail.length} have no valid email and will NOT be sent (you can fix them in the Signing Report):\n${noEmail.slice(0, 6).map(i => '  • ' + i.name).join('\n')}${noEmail.length > 6 ? '\n  …' : ''}\n\n` : '') +
+    'Employees will receive an email immediately.';
+  if (!confirm(msg)) return;
+
+  const box = document.getElementById('ltr-sign-status'), btn = document.getElementById('ltr-sign-btn');
+  box.style.display = 'block'; btn.disabled = true;
+  const say = (t, cls = '') => { box.innerHTML = `<div class="${cls}">${t}</div>`; };
+  try {
+    say('Creating run…');
+    const { batchId } = await lettersCall('create-batch', {
+      clientId, title,
+      classification: document.getElementById('ltr-classification').value,
+      description: title,
+      notifyEmails: (document.getElementById('ltr-notify').value || '').split(/[,;\s]+/).filter(Boolean),
+    });
+    const ids = [];
+    for (let i = 0; i < items.length; i++) {
+      say(`Storing letter ${i + 1} of ${items.length}…`);
+      const it = items[i];
+      const r = await lettersCall('add-letter', { batchId, empNo: it.empNo, name: it.name, email: it.email, fileName: it.filename, pdfBase64: await blobToB64(it.blob) });
+      ids.push(r.requestId);
+    }
+    let sent = 0; const failed = [];
+    const chunks = sgChunks(ids);
+    for (let c = 0; c < chunks.length; c++) {
+      say(`Sending emails… (${Math.min((c + 1) * 25, ids.length)} of ${ids.length})`);
+      const r = await lettersCall('send', { requestIds: chunks[c] });
+      sent += r.sent; failed.push(...r.failed);
+    }
+    box.innerHTML = `<div style="color:#15803d;font-weight:700;">✓ ${sent} email${sent !== 1 ? 's' : ''} sent for signature.</div>` +
+      (failed.length ? `<div style="color:#b91c1c;margin-top:0.4rem;">${failed.length} could not be sent:<br>${failed.slice(0, 10).map(f => '• ' + sgEsc(f.employee) + ' — ' + sgEsc(f.error)).join('<br>')}</div>` : '') +
+      `<div style="margin-top:0.6rem;"><button class="btn btn-outline btn-sm" onclick="showPage('signing')">Open Signing Report →</button></div>`;
+  } catch (e) {
+    box.innerHTML = `<div style="color:#b91c1c;font-weight:600;">✗ ${sgEsc(e.message)}</div>`;
+  } finally { btn.disabled = false; }
+}
+
+// ── Signing report ──
+let sgRows = [];
+const SG_STATUS = {
+  pending:     ['Queued', 'badge-gray'],
+  sent:        ['Awaiting signature', 'badge-amber'],
+  viewed:      ['Opened, not signed', 'badge-amber'],
+  signed:      ['Signed', 'badge-green'],
+  declined:    ['Declined', 'badge-red'],
+  expired:     ['Expired / cancelled', 'badge-gray'],
+  send_failed: ['Email not sent', 'badge-red'],
+};
+const SG_UPLOAD = {
+  not_due:  ['—', ''],
+  pending:  ['Uploading…', 'badge-amber'],
+  uploaded: ['Uploaded ✓', 'badge-green'],
+  failed:   ['Upload failed', 'badge-red'],
+};
+const sgOutstanding = r => ['pending', 'sent', 'viewed', 'send_failed'].includes(r.status);
+const sgFmt = d => d ? new Date(d).toLocaleString('en-ZA', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+
+async function loadSigning() {
+  const body = document.getElementById('sg-body');
+  const { data, error } = await sb.from('letter_requests')
+    .select('id,batch_id,client_id,employee_number,employee_name,employee_email,file_name,status,sent_at,viewed_at,signed_at,signer_name,signature_type,upload_status,upload_message,uploaded_at,reminder_count,send_error,decline_reason,created_at,letter_batches(title,created_at),clients(company_name)')
+    .order('created_at', { ascending: false }).limit(3000);
+  if (error) { body.innerHTML = `<tr><td colspan="7" style="color:#b91c1c;padding:2rem;">Could not load: ${sgEsc(error.message)} (has sql/add_letter_signing.sql been run?)</td></tr>`; return; }
+  sgRows = data || [];
+  const cs = document.getElementById('sg-client'), cur = cs.value;
+  const clientMap = new Map(sgRows.map(r => [r.client_id, r.clients?.company_name || '—']));
+  cs.innerHTML = '<option value="">All clients</option>' + [...clientMap].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}">${sgEsc(n)}</option>`).join('');
+  cs.value = clientMap.has(cur) ? cur : '';
+  sgFillBatches();
+  sgRender();
+}
+
+function sgFillBatches() {
+  const bs = document.getElementById('sg-batch'), cur = bs.value, client = document.getElementById('sg-client').value;
+  const m = new Map();
+  sgRows.filter(r => !client || r.client_id === client).forEach(r => { if (!m.has(r.batch_id)) m.set(r.batch_id, { t: r.letter_batches?.title || 'Letter', d: r.letter_batches?.created_at, c: r.clients?.company_name }); });
+  bs.innerHTML = '<option value="">All letter runs</option>' + [...m].map(([id, b]) =>
+    `<option value="${id}">${sgEsc((client ? '' : (b.c || '') + ' — ') + b.t)} (${b.d ? new Date(b.d).toLocaleDateString('en-ZA') : ''})</option>`).join('');
+  bs.value = m.has(cur) ? cur : '';
+}
+function sgFilterChanged() { sgFillBatches(); sgRender(); }
+
+function sgFiltered() {
+  const client = document.getElementById('sg-client').value, batch = document.getElementById('sg-batch').value, st = document.getElementById('sg-status').value;
+  return sgRows.filter(r => {
+    if (client && r.client_id !== client) return false;
+    if (batch && r.batch_id !== batch) return false;
+    if (st === 'outstanding') return sgOutstanding(r);
+    if (st === 'signed') return r.status === 'signed';
+    if (st === 'uploaded') return r.upload_status === 'uploaded';
+    if (st === 'upload_failed') return r.status === 'signed' && r.upload_status !== 'uploaded';
+    if (st === 'declined') return r.status === 'declined' || r.status === 'expired';
+    return true;
+  });
+}
+
+function sgRender() {
+  const rows = sgFiltered();
+  const n = f => rows.filter(f).length;
+  const card = (cls, label, val, sub) => `<div class="stat-card ${cls}"><div class="stat-label">${label}</div><div class="stat-value">${val}</div><div class="stat-sub">${sub}</div></div>`;
+  document.getElementById('sg-stats').innerHTML =
+    card('navy', 'Letters sent', rows.length, 'in this view') +
+    card('amber', 'Outstanding', n(sgOutstanding), 'not signed yet') +
+    card('green', 'Signed', n(r => r.status === 'signed'), 'by employee') +
+    card('green', 'On PaySpace', n(r => r.upload_status === 'uploaded'), 'uploaded OK') +
+    card('amber', 'Upload failed', n(r => r.status === 'signed' && r.upload_status === 'failed'), 'will retry') +
+    card('blue', 'Declined / cancelled', n(r => r.status === 'declined' || r.status === 'expired'), 'closed');
+
+  const body = document.getElementById('sg-body');
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:3rem;">Nothing here yet. Send letters from Letter Uploader → step 5.</td></tr>'; return; }
+  body.innerHTML = rows.map(r => {
+    const [stTxt, stCls] = SG_STATUS[r.status] || [r.status, 'badge-gray'];
+    const [upTxt, upCls] = SG_UPLOAD[r.upload_status] || [r.upload_status, 'badge-gray'];
+    const note = r.status === 'send_failed' ? r.send_error : r.status === 'declined' ? ('“' + (r.decline_reason || 'no reason given') + '”') : '';
+    const acts = [];
+    if (r.status === 'signed') acts.push(`<button class="btn btn-outline btn-sm" onclick="sgDownload('${r.id}','signed')">⬇ Signed</button>`);
+    else acts.push(`<button class="btn btn-outline btn-sm" onclick="sgDownload('${r.id}','unsigned')">⬇ Letter</button>`);
+    if (['sent', 'viewed'].includes(r.status)) acts.push(`<button class="btn btn-outline btn-sm" onclick="sgRemind(['${r.id}'])">🔔 Remind</button>`);
+    if (['pending', 'send_failed', 'sent', 'viewed'].includes(r.status)) acts.push(`<button class="btn btn-outline btn-sm" onclick="sgFixEmail('${r.id}')">✉ Change email</button>`);
+    if (r.status === 'signed' && r.upload_status !== 'uploaded') acts.push(`<button class="btn btn-outline btn-sm" onclick="sgRetry(['${r.id}'])">⟳ Retry upload</button>`);
+    if (sgOutstanding(r)) acts.push(`<button class="btn btn-outline btn-sm" style="color:#b91c1c;" onclick="sgCancel('${r.id}','${r.batch_id}')">✕ Cancel</button>`);
+    return `<tr>
+      <td data-label="Employee"><strong>${sgEsc(r.employee_name || '—')}</strong><div style="font-size:0.75rem;color:var(--gray-400);">#${sgEsc(r.employee_number)} · ${sgEsc(r.employee_email || 'no email')}</div><div style="font-size:0.72rem;color:var(--gray-400);">${sgEsc(r.clients?.company_name || '')}</div></td>
+      <td data-label="Letter">${sgEsc(r.letter_batches?.title || '')}</td>
+      <td data-label="Sent">${sgFmt(r.sent_at)}${r.reminder_count ? `<div style="font-size:0.72rem;color:var(--gray-400);">${r.reminder_count} reminder${r.reminder_count > 1 ? 's' : ''}</div>` : ''}</td>
+      <td data-label="Status"><span class="badge ${stCls}">${stTxt}</span>${r.viewed_at && r.status === 'viewed' ? `<div style="font-size:0.72rem;color:var(--gray-400);">opened ${sgFmt(r.viewed_at)}</div>` : ''}${note ? `<div style="font-size:0.72rem;color:#b91c1c;max-width:200px;">${sgEsc(note)}</div>` : ''}</td>
+      <td data-label="Signed">${sgFmt(r.signed_at)}${r.signed_at ? `<div style="font-size:0.72rem;color:var(--gray-400);">${sgEsc(r.signature_type || '')}</div>` : ''}</td>
+      <td data-label="PaySpace">${r.status === 'signed' ? `<span class="badge ${upCls}">${upTxt}</span>` : '—'}${r.upload_status === 'failed' ? `<div style="font-size:0.72rem;color:#b91c1c;max-width:220px;">${sgEsc(r.upload_message || '')}</div>` : ''}</td>
+      <td data-label="Actions"><div style="display:flex;gap:0.3rem;flex-wrap:wrap;">${acts.join('')}</div></td>
+    </tr>`;
+  }).join('');
+}
+
+function sgMsg(t) { document.getElementById('sg-msg').textContent = t; }
+
+async function sgDownload(id, which) {
+  try { const { url } = await lettersCall('download', { requestId: id, which }); window.open(url, '_blank', 'noopener'); }
+  catch (e) { toast(e.message, 'error'); }
+}
+async function sgRemind(ids) {
+  if (!ids.length) return toast('No one is outstanding.', 'error');
+  let sent = 0; const failed = [];
+  try {
+    for (const c of sgChunks(ids)) { sgMsg(`Sending reminders… ${sent}/${ids.length}`); const r = await lettersCall('send', { requestIds: c, reminder: true }); sent += r.sent; failed.push(...r.failed); }
+    toast(`${sent} reminder${sent !== 1 ? 's' : ''} sent${failed.length ? ', ' + failed.length + ' failed' : ''}`, failed.length ? 'error' : 'success');
+  } catch (e) { toast(e.message, 'error'); }
+  sgMsg(''); loadSigning();
+}
+function sgRemindAll() {
+  const ids = sgFiltered().filter(r => ['sent', 'viewed'].includes(r.status)).map(r => r.id);
+  if (!ids.length) return toast('No one is waiting to sign in this view.', 'error');
+  if (confirm(`Send a reminder email to ${ids.length} employee${ids.length !== 1 ? 's' : ''} who haven't signed yet?`)) sgRemind(ids);
+}
+async function sgRetry(ids) {
+  if (!ids.length) return toast('No failed uploads in this view.', 'error');
+  let ok = 0, bad = 0;
+  try {
+    for (const c of sgChunks(ids, 10)) { sgMsg(`Uploading to PaySpace… ${ok + bad}/${ids.length}`); const r = await lettersCall('retry-upload', { requestIds: c }); r.results.forEach(x => x.ok ? ok++ : bad++); }
+    toast(`${ok} uploaded${bad ? ', ' + bad + ' still failing — see the message on each row' : ''}`, bad ? 'error' : 'success');
+  } catch (e) { toast(e.message, 'error'); }
+  sgMsg(''); loadSigning();
+}
+function sgRetryAll() { sgRetry(sgFiltered().filter(r => r.status === 'signed' && r.upload_status !== 'uploaded').map(r => r.id)); }
+async function sgFixEmail(id) {
+  const r = sgRows.find(x => x.id === id);
+  const email = prompt(`New email address for ${r.employee_name || r.employee_number}:`, r.employee_email || '');
+  if (!email) return;
+  try {
+    await lettersCall('update-email', { requestId: id, email });
+    const s = await lettersCall('send', { requestIds: [id] });
+    toast(s.sent ? 'Email updated and letter sent' : 'Email updated, but sending failed: ' + (s.failed[0]?.error || ''), s.sent ? 'success' : 'error');
+  } catch (e) { toast(e.message, 'error'); }
+  loadSigning();
+}
+async function sgCancel(id, batchId) {
+  if (!confirm('Cancel this letter? The employee will no longer be able to sign it.')) return;
+  try { await lettersCall('cancel', { requestId: id, batchId }); toast('Cancelled', 'success'); } catch (e) { toast(e.message, 'error'); }
+  loadSigning();
+}
+function sgExport() {
+  const rows = sgFiltered();
+  if (!rows.length) return toast('Nothing to export.', 'error');
+  const data = rows.map(r => ({
+    Client: r.clients?.company_name || '', Letter: r.letter_batches?.title || '', 'Employee #': r.employee_number, Name: r.employee_name || '', Email: r.employee_email || '',
+    Sent: r.sent_at ? new Date(r.sent_at).toLocaleString('en-ZA') : '', Reminders: r.reminder_count || 0,
+    Status: (SG_STATUS[r.status] || [r.status])[0], 'Signed at': r.signed_at ? new Date(r.signed_at).toLocaleString('en-ZA') : '', 'Signed by': r.signer_name || '',
+    'PaySpace upload': r.status === 'signed' ? (SG_UPLOAD[r.upload_status] || [r.upload_status])[0] : '', 'Uploaded at': r.uploaded_at ? new Date(r.uploaded_at).toLocaleString('en-ZA') : '',
+    Note: r.upload_status === 'failed' ? r.upload_message : (r.decline_reason || r.send_error || ''),
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'Signing report');
+  XLSX.writeFile(wb, `letter_signing_report_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 function ltrReset() {

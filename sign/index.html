@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Sign your letter | Paytech</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0;
+    --navy:#0f2744; --green:#16a34a; --green-d:#15803d; --red:#b91c1c; --amber:#b45309;
+    --soft:#f8fafc; --pad:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0b1220; --card:#111b2e; --ink:#e8eef8; --muted:#93a4bd; --line:#223049; --soft:#0e1727;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.55;-webkit-text-size-adjust:100%}
+  header{background:var(--navy);color:#fff;padding:14px var(--pad)}
+  header .in{max-width:860px;margin:0 auto;display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.02rem}
+  header .dot{width:9px;height:9px;border-radius:50%;background:#4ade80}
+  main{max-width:860px;margin:0 auto;padding:18px var(--pad) 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  h1{font-size:1.3rem;margin:0 0 4px;letter-spacing:-.01em}
+  .sub{color:var(--muted);font-size:.92rem;margin:0}
+  .status{text-align:center;padding:38px 20px}
+  .status .ic{font-size:2.6rem;margin-bottom:6px}
+  .status h2{margin:.2rem 0 .4rem;font-size:1.25rem}
+  .muted{color:var(--muted)}
+  #pages{display:flex;flex-direction:column;gap:12px;align-items:center;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:68vh;overflow:auto}
+  #pages canvas{width:100%;height:auto;background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.18);border-radius:3px}
+  .loading{color:var(--muted);padding:30px;text-align:center}
+  .links{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:.88rem}
+  a{color:var(--green-d)}
+  label.f{display:block;font-weight:600;font-size:.88rem;margin:0 0 6px}
+  input[type=text],textarea{width:100%;font:inherit;font-size:1rem;padding:12px 13px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink)}
+  input[type=text]:focus,textarea:focus{outline:2px solid var(--green);outline-offset:1px}
+  .tabs{display:flex;gap:8px;margin:16px 0 12px}
+  .tab{flex:1;padding:11px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;font:inherit;font-weight:600;cursor:pointer}
+  .tab[aria-selected=true]{border-color:var(--green);background:rgba(22,163,74,.1);color:var(--green-d)}
+  .sigbox{border:1.5px dashed var(--line);border-radius:10px;background:#fff;position:relative}
+  #pad{display:block;width:100%;height:170px;touch-action:none;cursor:crosshair}
+  #typed{min-height:110px;display:flex;align-items:center;justify-content:center;font-family:'Caveat',cursive;font-size:2.6rem;color:#102a6b;padding:8px;overflow:hidden;word-break:break-word;text-align:center}
+  .sigtools{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:6px}
+  .linkbtn{background:none;border:0;color:var(--green-d);font:inherit;cursor:pointer;padding:0;text-decoration:underline}
+  .consent{display:flex;gap:10px;align-items:flex-start;margin:16px 0;font-size:.92rem}
+  .consent input{margin-top:4px;width:20px;height:20px;flex:none;accent-color:var(--green)}
+  .btn{display:block;width:100%;border:0;border-radius:10px;padding:15px;font:inherit;font-weight:700;font-size:1.02rem;cursor:pointer;background:var(--green);color:#fff}
+  .btn:disabled{opacity:.55;cursor:not-allowed}
+  .btn.ghost{background:transparent;color:var(--muted);font-weight:500;font-size:.9rem;padding:10px;margin-top:6px}
+  .err{background:rgba(185,28,28,.1);color:var(--red);border-radius:8px;padding:10px 12px;font-size:.9rem;margin-top:12px;display:none}
+  .legal{font-size:.78rem;color:var(--muted);margin-top:14px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="in"><span class="dot"></span>Paytech Consulting Solutions &nbsp;·&nbsp; <span style="font-weight:500;opacity:.85">Electronic signing</span></div></header>
+<main id="app"><div class="loading">Loading your letter…</div></main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const API = 'https://vqbchnbjzqfzfkdoqhhf.supabase.co/functions/v1/letters-sign';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxYmNobmJqenFmemZrZG9xaGhmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE4NDM5OTUsImV4cCI6MjA5NzQxOTk5NX0.YwCTsdlNZL_sWdS6tCXcIKOUXHrnsvJqRc8U6VbcJb8';
+const token = new URLSearchParams(location.search).get('t') || '';
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function call(action, body = {}) {
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: KEY },
+    body: JSON.stringify({ action, token, ...body }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(json.error || 'Something went wrong. Please try again.'); e.status = res.status; throw e; }
+  return json;
+}
+
+function status(icon, title, text, extra = '') {
+  app.innerHTML = `<div class="card status"><div class="ic">${icon}</div><h2>${esc(title)}</h2><p class="muted">${text}</p>${extra}</div>`;
+}
+
+async function renderPdf(url, host) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument(url).promise;
+  host.innerHTML = '';
+  const width = Math.min(host.clientWidth - 24, 820);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: (width / base.width) * dpr });
+    const c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height;
+    host.appendChild(c);
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  }
+}
+
+async function start() {
+  if (!token) return status('🔗', 'This link is incomplete', 'Please open the link from your email again.');
+  let d;
+  try { d = await call('view'); }
+  catch (e) { return status('⚠️', 'We couldn’t open this letter', esc(e.message)); }
+
+  if (d.state === 'signed') {
+    const when = d.signedAt ? new Date(d.signedAt).toLocaleString('en-ZA', { dateStyle: 'long', timeStyle: 'short' }) : '';
+    return status('✅', 'Already signed', `Thank you${d.name ? ', ' + esc(d.name.split(' ')[0]) : ''}. <strong>${esc(d.title)}</strong> was signed${when ? ' on ' + esc(when) : ''}.`,
+      d.signedUrl ? `<p style="margin-top:14px"><a href="${esc(d.signedUrl)}" target="_blank" rel="noopener">Download your signed copy</a></p>` : '');
+  }
+  if (d.state === 'declined') return status('✋', 'Letter declined', 'You told us you do not agree to sign this letter. If that was a mistake, please contact your employer.');
+  if (d.state === 'expired') return status('⏰', 'This link has expired', 'Please ask your employer to send the letter to you again.');
+  if (d.state !== 'open') return status('⚠️', 'This letter is not available', 'Please contact your employer.');
+
+  app.innerHTML = `
+    <div class="card">
+      <h1>${esc(d.title)}</h1>
+      <p class="sub">${d.company ? esc(d.company) + ' · ' : ''}For ${esc(d.name || 'you')}</p>
+      <div style="height:14px"></div>
+      <div id="pages"><div class="loading">Loading letter…</div></div>
+      <div class="links"><a href="${esc(d.pdfUrl)}" target="_blank" rel="noopener">Open letter in a new tab</a></div>
+    </div>
+
+    <div class="card" id="signCard">
+      <h1 style="font-size:1.1rem">Sign this letter</h1>
+      <p class="sub">Please read the letter above, then sign below.</p>
+
+      <div style="margin-top:16px">
+        <label class="f" for="nm">Your full name</label>
+        <input id="nm" type="text" autocomplete="name" value="${esc(d.name || '')}" placeholder="First name and surname">
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tDraw" aria-selected="true">✍️ Draw</button>
+        <button class="tab" role="tab" id="tType" aria-selected="false">⌨️ Type</button>
+      </div>
+
+      <div id="drawPane">
+        <div class="sigbox"><canvas id="pad"></canvas></div>
+        <div class="sigtools"><span>Sign with your finger or mouse</span><button type="button" class="linkbtn" id="clr">Clear</button></div>
+      </div>
+      <div id="typePane" hidden>
+        <div class="sigbox"><div id="typed"></div></div>
+        <div class="sigtools"><span>Your typed name is used as your signature</span></div>
+      </div>
+
+      <label class="consent"><input type="checkbox" id="ok"><span>I have read this letter and I agree to sign it electronically. I understand this has the same effect as signing on paper.</span></label>
+      <button class="btn" id="go" disabled>Sign letter</button>
+      <div class="err" id="err" role="alert"></div>
+      <button class="btn ghost" id="declineOpen" type="button">I do not agree / I have a problem with this letter</button>
+      <div id="declineBox" hidden style="margin-top:8px">
+        <label class="f" for="why">Tell us why (optional)</label>
+        <textarea id="why" rows="3" placeholder="e.g. The salary amount is not what we agreed"></textarea>
+        <button class="btn ghost" id="declineGo" type="button" style="color:var(--red)">Send my response — I decline</button>
+      </div>
+      <p class="legal">Your name, the date and time, your device and IP address are recorded with your signature. A signed copy will be filed on your employee profile and emailed to you.</p>
+    </div>`;
+
+  renderPdf(d.pdfUrl, document.getElementById('pages')).catch(() => {
+    document.getElementById('pages').innerHTML = `<div class="loading">We couldn’t display the letter here. <a href="${esc(d.pdfUrl)}" target="_blank" rel="noopener">Open it in a new tab</a> to read it.</div>`;
+  });
+
+  // ── signature pad ──
+  const pad = document.getElementById('pad'), ctx = pad.getContext('2d');
+  let mode = 'draw', drawing = false, strokes = 0;
+  function fit() {
+    const r = pad.getBoundingClientRect(), dpr = Math.max(window.devicePixelRatio || 1, 1);
+    pad.width = r.width * dpr; pad.height = r.height * dpr;
+    ctx.scale(dpr, dpr); ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#102a6b';
+    strokes = 0; sync();
+  }
+  const pos = e => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  pad.addEventListener('pointerdown', e => { drawing = true; pad.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + .1, y + .1); ctx.stroke(); e.preventDefault(); });
+  pad.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); e.preventDefault(); });
+  const end = () => { if (drawing) { drawing = false; strokes++; sync(); } };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  document.getElementById('clr').onclick = fit;
+  requestAnimationFrame(fit);
+
+  const nm = document.getElementById('nm'), ok = document.getElementById('ok'), go = document.getElementById('go'), err = document.getElementById('err');
+  const typed = document.getElementById('typed');
+  function sync() {
+    typed.textContent = nm.value.trim();
+    const haveSig = mode === 'draw' ? strokes > 0 : nm.value.trim().length >= 3;
+    go.disabled = !(nm.value.trim().length >= 3 && haveSig && ok.checked);
+  }
+  nm.addEventListener('input', sync); ok.addEventListener('change', sync);
+  function setMode(m) {
+    mode = m;
+    document.getElementById('tDraw').setAttribute('aria-selected', m === 'draw');
+    document.getElementById('tType').setAttribute('aria-selected', m === 'type');
+    document.getElementById('drawPane').hidden = m !== 'draw';
+    document.getElementById('typePane').hidden = m !== 'type';
+    if (m === 'draw') requestAnimationFrame(fit); else sync();
+  }
+  document.getElementById('tDraw').onclick = () => setMode('draw');
+  document.getElementById('tType').onclick = () => setMode('type');
+
+  go.onclick = async () => {
+    err.style.display = 'none'; go.disabled = true; go.textContent = 'Signing…';
+    try {
+      const body = { signerName: nm.value.trim(), consent: true, signatureType: mode === 'draw' ? 'drawn' : 'typed' };
+      if (mode === 'draw') body.signatureImage = pad.toDataURL('image/png');
+      const r = await call('sign', body);
+      status('✅', 'Thank you — your letter is signed',
+        'A copy is being filed on your employee profile and will be emailed to you. You can close this page.',
+        r.signedUrl ? `<p style="margin-top:14px"><a href="${esc(r.signedUrl)}" target="_blank" rel="noopener">Download your signed copy</a></p>` : '');
+      window.scrollTo(0, 0);
+    } catch (e) {
+      err.textContent = e.message; err.style.display = 'block';
+      go.textContent = 'Sign letter'; sync();
+    }
+  };
+
+  document.getElementById('declineOpen').onclick = () => { document.getElementById('declineBox').hidden = false; document.getElementById('declineOpen').hidden = true; };
+  document.getElementById('declineGo').onclick = async () => {
+    if (!confirm('Are you sure you do not want to sign this letter?')) return;
+    try { await call('decline', { reason: document.getElementById('why').value });
+      status('✋', 'Response sent', 'Your employer has been told you did not agree to sign. They will be in touch.'); }
+    catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+  };
+}
+start();
+</script>
+</body>
+</html>

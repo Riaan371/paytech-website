@@ -79,6 +79,20 @@ serve(async (req) => {
       return json({ saved: true })
     }
 
+    // ── Use the SAVED credentials (so the secret never has to be typed again) ──
+    // test-creds: does the saved login still work?  get-token: a fresh short-lived PaySpace token for the
+    // admin's browser-side "upload directly" flow. Admin-only; the secret itself is never returned.
+    if (action === 'test-creds' || action === 'get-token') {
+      const c = await loadCreds(admin, String(p.clientId || ''))
+      if (!c) return json({ error: 'No PaySpace credentials are saved for this client yet.' }, 404)
+      try {
+        const token = await paySpaceToken(c)
+        return action === 'get-token' ? json({ accessToken: token }) : json({ ok: true })
+      } catch (err) {
+        return json({ error: err instanceof Error ? err.message : String(err) }, 400)
+      }
+    }
+
     // ── Batches ───────────────────────────────────────────────────────────────
     if (action === 'create-batch') {
       if (!p.clientId) return json({ error: 'Choose a client first.' }, 400)

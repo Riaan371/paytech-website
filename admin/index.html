@@ -3285,7 +3285,16 @@ async function ltrTestAuth() {
   const secret = document.getElementById('ltr-client-secret').value.trim();
   const scope  = document.getElementById('ltr-scope').value.trim() || 'api';
   const status = document.getElementById('ltr-auth-status');
-  if (!url || !id || !secret) { ltrAuthStatus('Please fill in Token URL, Client ID and Secret.', false); return; }
+  const clientId = document.getElementById('ltr-client-select')?.value;
+  // Secret left blank but saved for this client -> test the saved login on the server.
+  if (!secret && ltrCredsSaved && clientId) {
+    status.style.display = 'block'; status.textContent = '⏳ Authenticating with the saved credentials…';
+    status.style.background = '#eff6ff'; status.style.color = '#1e40af';
+    try { await lettersCall('test-creds', { clientId }); ltrAuthStatus('✅ Authentication successful — saved credentials work.', true); }
+    catch (err) { ltrAuthStatus('❌ ' + err.message, false); }
+    return;
+  }
+  if (!url || !id || !secret) { ltrAuthStatus('Please fill in Token URL, Client ID and Secret (or save them for this client once, then leave Secret blank).', false); return; }
   status.style.display = 'block';
   status.textContent = '⏳ Authenticating…';
   status.style.background = '#eff6ff'; status.style.color = '#1e40af';
@@ -3463,6 +3472,9 @@ async function ltrGetToken() {
   const id     = document.getElementById('ltr-client-id').value.trim();
   const secret = document.getElementById('ltr-client-secret').value.trim();
   const scope  = document.getElementById('ltr-scope').value.trim() || 'api';
+  // Secret left blank but saved for this client -> get a fresh token using the saved credentials.
+  const savedClient = document.getElementById('ltr-client-select')?.value;
+  if (!secret && ltrCredsSaved && savedClient) return (await lettersCall('get-token', { clientId: savedClient })).accessToken;
   const payload = { action:'token', token_url:url, client_id:id, client_secret:secret };
   if (scope) payload.scope = scope;
   const res    = await fetch(LTR_PROXY, {
@@ -3652,14 +3664,18 @@ const sgEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&
 const sgChunks = (arr, n = 25) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 const blobToB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
 
+let ltrCredsSaved = false; // true when this client's PaySpace credentials are stored server-side
+
 async function ltrLoadCredStatus() {
   const el = document.getElementById('ltr-cred-status');
   const clientId = document.getElementById('ltr-client-select')?.value;
+  ltrCredsSaved = false;
   if (!clientId) { el.textContent = 'Choose a client in step 1 to save credentials for.'; return; }
   el.textContent = 'Checking…';
   try {
     const s = await lettersCall('cred-status', { clientId });
     if (!s.configured) { el.innerHTML = '⚠️ Not saved yet — required for e-signing.'; return; }
+    ltrCredsSaved = true;
     el.innerHTML = `✅ Saved ${s.updatedAt ? new Date(s.updatedAt).toLocaleDateString('en-ZA') : ''} (secret stored encrypted)`;
     // Fill the form so the secret can stay blank.
     document.getElementById('ltr-token-url').value = s.tokenUrl;
@@ -3689,7 +3705,7 @@ async function ltrSaveCreds() {
       psClientSecret: document.getElementById('ltr-client-secret').value,
     });
     document.getElementById('ltr-client-secret').value = '';
-    toast('PaySpace credentials tested and saved ✓', 'success');
+    toast('PaySpace credentials tested and saved ✓ — you can leave Client Secret blank from now on', 'success');
     ltrLoadCredStatus();
   } catch (e) { toast(e.message, 'error'); }
   finally { btn.disabled = false; btn.textContent = '🔒 Test & save for this client'; }
